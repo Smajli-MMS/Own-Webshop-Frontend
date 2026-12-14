@@ -1,112 +1,35 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { categories, categoryPath } from '../utils/catalog';
+import Icon from './Icon';
+import audio from '../images/audio-studio.webp';
+import gaming from '../images/gaming-banner.jpg';
 
-import blackFridayImg from '../images/black-friday-banner.jpg';
-import iphoneImg from '../images/iphone-banner.jpg';
-import gamingImg from '../images/gaming-banner.jpg';
+const stories = [
+    { category: 'Audio & Hi-Fi', title: <>Sound, der<br />unter die Haut geht.</>, action: 'Audio entdecken', slug: 'audio', image: audio },
+    { category: 'Gaming', title: <>Bereit fürs<br />nächste Level?</>, action: 'Gaming entdecken', slug: 'gaming', image: gaming }
+];
 
-function HomePage() {
-    const [banners] = useState([
-        {
-            id: 1,
-            title: "Black Friday Sale!",
-            description: "Bis zu 70% Rabatt auf alle Elektronik-Artikel",
-            image: blackFridayImg, // ← Importierte Variable
-            buttonText: "Jetzt shoppen"
-        },
-        {
-            id: 2,
-            title: "Neue iPhone Serie",
-            description: "Entdecke die neuesten iPhone Modelle",
-            image: iphoneImg,
-            buttonText: "Mehr erfahren"
-        },
-        {
-            id: 3,
-            title: "Gaming Setup",
-            description: "Alles für dein perfektes Gaming-Erlebnis",
-            image: gamingImg,
-            buttonText: "Gaming entdecken"
-        }
-    ]);
-
-    return (
-        <div style={{ padding: '40px', minHeight: '400px' }}>
-            <div style={{ textAlign: 'center', marginBottom: '40px' }}>
-                <h1>Willkommen bei MediaMarktSaturn!</h1>
-                <p style={{ fontSize: '18px', color: '#666' }}>
-                    Entdecke die besten Deals und neuesten Produkte
-                </p>
+export default function HomePage() {
+    const [current, setCurrent] = useState(0);
+    const story = stories[current];
+    return <div className="wrap home">
+        <section className={'hero hero-' + story.slug} aria-label="Themen im Fokus">
+            <img className="hero-art" src={story.image} alt="" />
+            <div className="hero-content" aria-live="polite">
+                <span className="hero-label"><span />{story.category}</span>
+                <h1>{story.title}</h1>
+                <Link className="btn hero-cta" to={categoryPath(story.slug)}>{story.action}<Icon name="arrow-right" /></Link>
             </div>
-
-            {/* Banner/Sales Bereich */}
-            <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(550px, 1fr))',
-                gap: '40px',
-                marginBottom: '40px'
-            }}>
-                {banners.map(banner => (
-                    <div key={banner.id} style={{
-                        border: '1px solid #ddd',
-                        borderRadius: '15px',
-                        overflow: 'hidden',
-                        boxShadow: '0 4px 8px rgba(0,0,0,0.1)',
-                        backgroundColor: 'white'
-                    }}>
-                        <img 
-                            src={banner.image}
-                            alt={banner.title}
-                            style={{
-                                width: '100%',
-                                height: '450px',
-                                objectFit: 'cover'
-                            }}
-                        />
-                        <div style={{ padding: '20px' }}>
-                            <h3 style={{ margin: '0 0 10px 0' }}>{banner.title}</h3>
-                            <p style={{ margin: '0 0 15px 0', color: '#666' }}>
-                                {banner.description}
-                            </p>
-                            <button style={{
-                                backgroundColor: 'red',
-                                color: 'white',
-                                border: 'none',
-                                padding: '12px 24px',
-                                borderRadius: '8px',
-                                cursor: 'pointer',
-                                fontWeight: 'bold'
-                            }}>
-                                {banner.buttonText}
-                            </button>
-                        </div>
-                    </div>
-                ))}
+            <div className="slide-controls" aria-label="Thema wählen">
+                {stories.map((item, index) => <button key={item.slug} aria-label={item.category + ' anzeigen'} aria-pressed={current === index} onClick={() => setCurrent(index)}><span /></button>)}
             </div>
-
-            {/* Kategorien Vorschau */}
-            <div style={{ marginTop: '40px' }}>
-                <h2>Beliebte Kategorien</h2>
-                <div style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                    gap: '15px'
-                }}>
-                    {['Smartphones', 'Gaming', 'Laptops', 'Haushaltsgeräte'].map(category => (
-                        <div key={category} style={{
-                            padding: '20px',
-                            backgroundColor: '#f8f9fa',
-                            borderRadius: '10px',
-                            textAlign: 'center',
-                            cursor: 'pointer',
-                            border: '1px solid #ddd'
-                        }}>
-                            <h4>{category}</h4>
-                        </div>
-                    ))}
-                </div>
-            </div>
+        </section>
+        <section className="worlds" aria-labelledby="worlds-title"><div className="section-head">
+            <h2 id="worlds-title">Deine Technikwelt</h2><Link className="text-link" to="/produkte">Alle Produkte <Icon name="arrow-right" /></Link>
         </div>
-    );
+        <div className="world-grid">{categories.map(c => <Link key={c.slug} className={'world world-' + c.slug} to={categoryPath(c.slug)}>
+            <img src={c.image} alt="" /><span>{c.name}<Icon name="arrow-right" /></span>
+        </Link>)}</div></section>
+    </div>;
 }
-
-export default HomePage;

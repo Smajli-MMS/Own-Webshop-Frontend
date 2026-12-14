@@ -1,664 +1,113 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { marketsApi, productsApi } from '../api';
 import { useCart } from './CartContext';
-import { getProductDetails } from './productDetailsModal';
+import Icon from './Icon';
+import ShopDialog from './ShopDialog';
 import StockService from './StockService';
-import { apiConfiguration, productsApi, marketsApi } from '../api';
-
+import { getProductDetails } from './productDetailsModal';
 import { getProductImage, handleProductImageError } from '../utils/productImages';
+import { categories, categoryOf, price } from '../utils/catalog';
 
-function MainPage() {
-    const [products, setProducts] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [productsError, setProductsError] = useState(null);
-    const [selectedProduct, setSelectedProduct] = useState(null);
-    const [showMarketModal, setShowMarketModal] = useState(false);
-    const [selectedProductForMarkets, setSelectedProductForMarkets] = useState(null);
-    const { addToCart, loadStockData } = useCart();
-
-    async function loadProducts() {
-    setLoading(true);
-    setProductsError(null);
-    try {
-        console.log('=== LADE PRODUKTE MIT STOCK ===');
-        const data = await productsApi.getAllProductsWithStock();
-        
-        console.log('Anzahl Produkte:', data.length);
-        console.log('Erstes Produkt komplett:', JSON.stringify(data[0], null, 2));
-        
-        // Prüfe alle Stock-Werte
-        data.forEach((product, index) => {
-            console.log(`Produkt ${index + 1}:`, {
-                id: product.productId,
-                name: product.name,
-                stockQuantity: product.stockQuantity,
-                stock: product.stock,
-                hasStock: product.stockQuantity !== undefined || product.stock !== undefined
-            });
-        });
-        
-        setProducts(data);
-        setLoading(false);
-    } catch (error) {
-        console.error('Fehler beim Laden der Produkte von', apiConfiguration.basePath, error);
-        setProductsError('Die Produkte konnten nicht geladen werden. Bitte versuche es erneut.');
-        setProducts([]);
-    } finally {
-        setLoading(false);
-    }
+function ProductPhoto({ product }) {
+    return <img loading="lazy" src={getProductImage(product)} onError={handleProductImageError} alt={product.name} />;
 }
 
-
+function Availability({ product }) {
+    const [data, setData] = useState(null);
+    const [failed, setFailed] = useState(false);
+    const [reservation, setReservation] = useState('');
     useEffect(() => {
-        loadProducts();
-    }, []);
-
-    async function handleAddToCart(product) {
-        try {
-            console.log('=== WARENKORB HINZUFÜGEN ===');
-            console.log('Produkt:', product);
-            
-            // Lade aktuelle Stock-Daten für das spezifische Produkt
-            const stockData = await StockService.getStockByProductId(product.productId);
-            console.log('Stock-Daten für Produkt:', product.productId, stockData);
-            
-            // Erstelle Produkt mit aktuellen Stock-Informationen
-            const productWithStock = {
-                ...product,
-                stock: stockData.stock || 0
-            };
-            
-            console.log('Produkt mit Stock:', productWithStock);
-            
-            // Füge zum Warenkorb hinzu
-            addToCart(productWithStock);
-            
-        } catch (error) {
-            console.error('Fehler beim Laden der Stock-Daten:', error);
-            
-            // Fallback: Lade Stock-Daten im CartContext neu und versuche es dann
-            try {
-                await loadStockData();
-                addToCart(product);
-            } catch (fallbackError) {
-                console.error('Auch Fallback fehlgeschlagen:', fallbackError);
-                // Als letzter Ausweg: Füge Produkt mit Default-Stock hinzu
-                addToCart({...product, stock: 99});
-            }
-        }
-    }
-
-    function handleShowDetails(product) {
-        setSelectedProduct(product);
-    }
-
-    function handleCloseDetails() {
-        setSelectedProduct(null);
-    }
-
-    // Neue Funktionen für Marktauswahl
-    function handleShowMarkets(product) {
-        setSelectedProductForMarkets(product);
-        setShowMarketModal(true);
-    }
-
-    function handleCloseMarketModal() {
-        setShowMarketModal(false);
-        setSelectedProductForMarkets(null);
-    }
-
-    // Detail-Modal Komponente
-    function ProductDetailModal({ product, onClose }) {
-        const details = getProductDetails(product) || {
-            description: product.name,
-            features: [],
-            specifications: {},
-            rating: 'Nicht angegeben',
-            warranty: 'Nicht angegeben',
-            delivery: 'Nicht angegeben'
-        };
-        
-        return (
-            <div style={{
-                position: 'fixed',
-                top: '0',
-                left: '0',
-                width: '100%',
-                height: '100%',
-                backgroundColor: 'rgba(0,0,0,0.7)',
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center',
-                zIndex: 1000,
-                padding: '20px'
-            }}>
-                <div style={{
-                    backgroundColor: 'white',
-                    borderRadius: '15px',
-                    maxWidth: '800px',
-                    maxHeight: '90%',
-                    overflow: 'auto',
-                    position: 'relative'
-                }}>
-                    {/* Header mit Schließen-Button */}
-                    <div style={{
-                        position: 'sticky',
-                        top: '0',
-                        backgroundColor: 'white',
-                        borderBottom: '1px solid #eee',
-                        padding: '20px',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center'
-                    }}>
-                        <h2 style={{margin: '0'}}>{product.name}</h2>
-                        <button 
-                            style={{
-                                backgroundColor: 'transparent',
-                                border: 'none',
-                                fontSize: '24px',
-                                cursor: 'pointer',
-                                color: '#999'
-                            }}
-                            onClick={onClose}
-                        >
-                            ✕
-                        </button>
-                    </div>
-
-                    {/* Produkt-Content */}
-                    <div style={{padding: '20px'}}>
-                        {/* Bild und Grundinfos */}
-                        <div style={{
-                            display: 'flex',
-                            gap: '30px',
-                            marginBottom: '30px',
-                            flexWrap: 'wrap'
-                        }}>
-                            <img 
-                                src={getProductImage(product)}
-                                alt={product.name}
-                                onError={handleProductImageError}
-                                style={{
-                                    width: '300px',
-                                    height: '300px',
-                                    objectFit: 'cover',
-                                    borderRadius: '10px'
-                                }}
-                            />
-                            
-                            <div style={{flex: 1, minWidth: '300px'}}>
-                                <h3 style={{color: '#333', marginBottom: '15px'}}>Produktinformationen</h3>
-                                <p style={{fontSize: '24px', color: 'green', fontWeight: 'bold', marginBottom: '15px'}}>
-                                    €{product.price}
-                                </p>
-                                <p style={{color: '#666', lineHeight: '1.6', marginBottom: '20px'}}>
-                                    {details.description}
-                                </p>
-                                
-                                <div style={{marginBottom: '20px'}}>
-                                    <p><strong>Bewertung:</strong> {details.rating}</p>
-                                    <p><strong>Garantie:</strong> {details.warranty}</p>
-                                    <p><strong>Lieferung:</strong> {details.delivery}</p>
-                                </div>
-
-                                <button 
-                                    style={{
-                                        width: '100%',
-                                        padding: '15px',
-                                        backgroundColor: 'green',
-                                        color: 'white',
-                                        border: 'none',
-                                        borderRadius: '8px',
-                                        fontSize: '16px',
-                                        fontWeight: 'bold',
-                                        cursor: 'pointer'
-                                    }}
-                                    onClick={() => handleAddToCart(product)}
-                                >
-                                    🛒 In den Warenkorb - €{product.price}
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* Features */}
-                        <div style={{marginBottom: '30px'}}>
-                            <h3 style={{color: '#333', marginBottom: '15px'}}>Produktfeatures</h3>
-                            <ul style={{listStyle: 'none', padding: '0'}}>
-                                {details.features.map((feature, index) => (
-                                    <li key={index} style={{
-                                        padding: '8px 0',
-                                        borderBottom: '1px solid #eee',
-                                        display: 'flex',
-                                        alignItems: 'center'
-                                    }}>
-                                        <span style={{color: 'green', marginRight: '10px'}}>✓</span>
-                                        {feature}
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-
-                        {/* Technische Daten */}
-                        <div style={{marginBottom: '20px'}}>
-                            <h3 style={{color: '#333', marginBottom: '15px'}}>Technische Daten</h3>
-                            <div style={{
-                                display: 'grid',
-                                gridTemplateColumns: '1fr 1fr',
-                                gap: '10px',
-                                backgroundColor: '#f9f9f9',
-                                padding: '20px',
-                                borderRadius: '8px'
-                            }}>
-                                {Object.entries(details.specifications).map(([key, value], index) => (
-                                    <div key={index} style={{
-                                        display: 'flex',
-                                        justifyContent: 'space-between',
-                                        padding: '8px 0',
-                                        borderBottom: '1px solid #ddd'
-                                    }}>
-                                        <strong>{key}:</strong>
-                                        <span>{value}</span>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        );
-    }
-
-    // Neue Marktauswahl-Modal Komponente
-    function MarketAvailabilityModal({ product, onClose }) {
-        const [marketData, setMarketData] = useState(null);
-        const [loadingMarkets, setLoadingMarkets] = useState(true);
-        const [marketError, setMarketError] = useState(null);
-
-        useEffect(() => {
-            async function loadMarketAvailability() {
-                try {
-                    const data = await marketsApi.getProductStockInAllMarkets({
-                        productId: product.productId
-                    });
-                    console.log('Marktdaten geladen:', data);
-                    setMarketData(data);
-                    setLoadingMarkets(false);
-                } catch (error) {
-                    console.error('Fehler beim Laden der Marktdaten:', error);
-                    setMarketError('Die Marktverfügbarkeit konnte nicht geladen werden. Bitte versuche es erneut.');
-                    setLoadingMarkets(false);
-                }
-            }
-
-            if (product) {
-                loadMarketAvailability();
-            }
-        }, [product]);
-
-        function getMarketIcon(marketName) {
-            if (marketName.includes('Online')) return '🌐';
-            if (marketName.includes('München')) return '🏢';
-            if (marketName.includes('Hamburg')) return '⚓';
-            if (marketName.includes('Berlin')) return '🏛️';
-            return '🏭';
-        }
-
-        function getStockColor(stock) {
-            if (stock === 0) return '#ff4444';
-            if (stock <= 5) return '#ff8800';
-            if (stock <= 15) return '#ffaa00';
-            return '#44aa44';
-        }
-
-        return (
-            <div style={{
-                position: 'fixed',
-                top: '0',
-                left: '0',
-                width: '100%',
-                height: '100%',
-                backgroundColor: 'rgba(0,0,0,0.8)',
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center',
-                zIndex: 1100,
-                padding: '20px'
-            }}>
-                <div style={{
-                    backgroundColor: 'white',
-                    borderRadius: '15px',
-                    maxWidth: '900px',
-                    width: '100%',
-                    maxHeight: '80%',
-                    overflow: 'auto'
-                }}>
-                    {/* Header */}
-                    <div style={{
-                        position: 'sticky',
-                        top: '0',
-                        backgroundColor: 'white',
-                        borderBottom: '2px solid #eee',
-                        padding: '25px',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        borderRadius: '15px 15px 0 0'
-                    }}>
-                        <div>
-                            <h2 style={{margin: '0 0 5px 0', color: '#333'}}>
-                                 Verfügbarkeit in unseren Märkten
-                            </h2>
-                            <p style={{margin: '0', color: '#666', fontSize: '16px'}}>
-                                {product.name} - €{product.price}
-                            </p>
-                        </div>
-                        <button 
-                            style={{
-                                backgroundColor: 'transparent',
-                                border: 'none',
-                                fontSize: '28px',
-                                cursor: 'pointer',
-                                color: '#999',
-                                padding: '5px'
-                            }}
-                            onClick={onClose}
-                        >
-                            ✕
-                        </button>
-                    </div>
-
-                    {/* Content */}
-                    <div style={{padding: '25px'}}>
-                        {marketError ? (
-                            <p role="alert">{marketError}</p>
-                        ) : loadingMarkets ? (
-                            <div style={{textAlign: 'center', padding: '40px'}}>
-                                <p>Lade Marktdaten...</p>
-                            </div>
-                        ) : marketData ? (
-                            <div>
-                                {/* Gesamtübersicht */}
-                                <div style={{
-                                    backgroundColor: '#f8f9fa',
-                                    padding: '20px',
-                                    borderRadius: '10px',
-                                    marginBottom: '25px',
-                                    textAlign: 'center'
-                                }}>
-                                    <h3 style={{margin: '0 0 10px 0', color: '#333'}}>
-                                        📊 Gesamtbestand: {marketData.totalStock} Stück
-                                    </h3>
-                                    <p style={{margin: '0', color: '#666'}}>
-                                        Verfügbar in {marketData.availableInMarkets ? marketData.availableInMarkets.filter(m => m.available).length : 0} von {marketData.availableInMarkets ? marketData.availableInMarkets.length : 0} Märkten
-                                    </p>
-                                </div>
-
-                                {/* Markt-Grid */}
-                                <div style={{
-                                    display: 'grid',
-                                    gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-                                    gap: '20px'
-                                }}>
-                                    {marketData.availableInMarkets && marketData.availableInMarkets.map((market, index) => (
-                                        <div 
-                                            key={index}
-                                            style={{
-                                                border: market.available ? '2px solid #44aa44' : '2px solid #ddd',
-                                                borderRadius: '12px',
-                                                padding: '20px',
-                                                backgroundColor: market.available ? '#f8fff8' : '#f8f8f8',
-                                                transition: 'all 0.3s ease',
-                                                boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
-                                            }}
-                                        >
-                                            <div style={{
-                                                display: 'flex',
-                                                justifyContent: 'space-between',
-                                                alignItems: 'flex-start',
-                                                marginBottom: '15px'
-                                            }}>
-                                                <div style={{flex: 1}}>
-                                                    <h4 style={{
-                                                        margin: '0 0 8px 0', 
-                                                        color: '#333',
-                                                        fontSize: '16px',
-                                                        display: 'flex',
-                                                        alignItems: 'center',
-                                                        gap: '8px'
-                                                    }}>
-                                                        {getMarketIcon(market.marketName)}
-                                                        {market.marketName}
-                                                    </h4>
-                                                    <p style={{
-                                                        margin: '0',
-                                                        color: '#666',
-                                                        fontSize: '14px'
-                                                    }}>
-                                                        📍 {market.location}
-                                                    </p>
-                                                </div>
-                                                
-                                                <div style={{
-                                                    backgroundColor: getStockColor(market.stock),
-                                                    color: 'white',
-                                                    padding: '8px 12px',
-                                                    borderRadius: '20px',
-                                                    fontWeight: 'bold',
-                                                    fontSize: '14px',
-                                                    minWidth: '60px',
-                                                    textAlign: 'center'
-                                                }}>
-                                                    {market.stock} Stk.
-                                                </div>
-                                            </div>
-
-                                            <div style={{
-                                                display: 'flex',
-                                                justifyContent: 'space-between',
-                                                alignItems: 'center',
-                                                marginTop: '15px'
-                                            }}>
-                                                <span style={{
-                                                    fontSize: '14px',
-                                                    color: market.available ? '#44aa44' : '#999',
-                                                    fontWeight: 'bold'
-                                                }}>
-                                                    {market.available ? '✅ Verfügbar' : '❌ Nicht verfügbar'}
-                                                </span>
-
-                                                {market.available && (
-                                                    <button 
-                                                        style={{
-                                                            padding: '8px 16px',
-                                                            backgroundColor: '#f30505',
-                                                            color: 'white',
-                                                            border: 'none',
-                                                            borderRadius: '6px',
-                                                            fontSize: '12px',
-                                                            cursor: 'pointer',
-                                                            fontWeight: 'bold'
-                                                        }}
-                                                        onClick={() => {
-                                                            alert(`Reservierung für ${market.marketName} würde hier stattfinden`);
-                                                        }}
-                                                    >
-                                                        🏪 Reservieren
-                                                    </button>
-                                                )}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        ) : (
-                            <div style={{textAlign: 'center', padding: '40px'}}>
-                                <p style={{color: '#999'}}>Keine Marktdaten verfügbar</p>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
-        );
-    }
-
-    return ( 
-        <div style={{padding: '40px', minHeight: '400px'}}>
-            <p></p>
-            
-            <div style={{marginTop: '30px'}}>
-                <h3>Unsere Produkte ({products.length} Artikel):</h3>
-                
-                {loading ? (
-                    <p>Lade Produkte...</p>
-                ) : productsError ? (
-                    <div role="alert">
-                        <p>{productsError}</p>
-                        <button onClick={loadProducts}>Erneut versuchen</button>
-                    </div>
-                ) : products.length === 0 ? (
-                    <p>Zurzeit sind keine Produkte verfügbar.</p>
-                ) : (
-                    <div style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))',
-                        gap: '20px',
-                        marginTop: '20px'
-                    }}>
-                        {products.map(product => (
-                            <div 
-                                key={product.productId}
-                                style={{
-                                    border: '1px solid #ccc',
-                                    padding: '20px',
-                                    borderRadius: '8px',
-                                    backgroundColor: '#f9f9f9',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    alignItems: 'center',
-                                    textAlign: 'center',
-                                    height: 'fit-content'
-                                }}
-                            >
-                                <img 
-                                    src={getProductImage(product)}
-                                    alt={product.name}
-                                    style={{
-                                        width: '180px',
-                                        height: '180px',
-                                        borderRadius: '20px',
-                                        objectFit: 'scale-down',
-                                        marginBottom: '15px'
-                                    }}
-                                    onError={handleProductImageError}
-                                />
-                                
-                                <div style={{width: '100%'}}>
-                                    <h4 style={{margin: '0 0 10px 0', fontSize: '16px'}}>{product.name}</h4>
-                                    <p style={{margin: '0 0 15px 0', fontSize: '18px', fontWeight: 'bold', color: 'green'}}>
-                                        €{product.price}
-                                    </p>
-                                    
-                                    <div style={{display: 'flex', flexDirection: 'column', gap: '8px'}}>
-                                        <button 
-                                            style={{
-                                                padding: '10px 16px',
-                                                backgroundColor: 'transparent',
-                                                color: '#333',
-                                                border: '2px solid #333',
-                                                borderRadius: '4px',
-                                                cursor: 'pointer',
-                                                fontSize: '14px',
-                                                transition: 'all 0.2s'
-                                            }}
-                                            onMouseOver={(e) => {
-                                                e.target.style.backgroundColor = '#333';
-                                                e.target.style.color = 'white';
-                                            }}
-                                            onMouseOut={(e) => {
-                                                e.target.style.backgroundColor = 'transparent';
-                                                e.target.style.color = '#333';
-                                            }}
-                                            onClick={() => handleShowDetails(product)}
-                                        >
-                                            📋 Details anzeigen
-                                        </button>
-
-                                        <button 
-                                            style={{
-                                                padding: '10px 16px',
-                                                backgroundColor: '#0e6159',
-                                                color: 'white',
-                                                border: '2px solid #194e50',
-                                                borderRadius: '4px',
-                                                cursor: 'pointer',
-                                                fontSize: '14px',
-                                                fontWeight: 'bold',
-                                                transition: 'all 0.2s'
-                                            }}
-                                            onMouseOver={(e) => e.target.style.backgroundColor = '#194e50'}
-                                            onMouseOut={(e) => e.target.style.backgroundColor = '#2b6668'}
-                                            onClick={() => handleShowMarkets(product)}
-                                        >
-                                             Verfügbarkeit in Märkten
-                                        </button>
-                                        
-                                        <button 
-                                            style={{
-                                                padding: '10px 16px',
-                                                backgroundColor: '#333',
-                                                color: 'white',
-                                                border: '2px solid #333',
-                                                borderRadius: '4px',
-                                                fontWeight: 'bold',
-                                                fontSize: '14px',
-                                                cursor: 'pointer',
-                                                transition: 'all 0.2s'
-                                            }}
-                                            onMouseOver={(e) => e.target.style.backgroundColor = '#555'}
-                                            onMouseOut={(e) => e.target.style.backgroundColor = '#333'}
-                                            onClick={() => handleAddToCart(product)}
-                                        >
-                                            🛒 In den Warenkorb
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                )}
-                
-                <button 
-                    style={{
-                        padding: '15px 30px', 
-                        backgroundColor: 'green', 
-                        color: 'white',
-                        border: 'none',
-                        marginTop: '20px',
-                        borderRadius: '4px'
-                    }}
-                    onClick={loadProducts}
-                >
-                    Produkte neu laden
-                </button>
-            </div>
-
-            {/* Detail-Modal anzeigen wenn Produkt ausgewählt */}
-            {selectedProduct && (
-                <ProductDetailModal 
-                    product={selectedProduct} 
-                    onClose={handleCloseDetails}
-                />
-            )}
-
-            {/* Marktauswahl-Modal anzeigen */}
-            {showMarketModal && selectedProductForMarkets && (
-                <MarketAvailabilityModal 
-                    product={selectedProductForMarkets} 
-                    onClose={handleCloseMarketModal}
-                />
-            )}
-        </div>
-    );
+        let active = true;
+        marketsApi.getProductStockInAllMarkets({ productId: product.productId })
+            .then(result => { if (active) setData(result); })
+            .catch(() => { if (active) setFailed(true); });
+        return () => { active = false; };
+    }, [product.productId]);
+    if (failed) return <p role="alert">Die Marktbestände konnten nicht geladen werden.</p>;
+    if (!data) return <p role="status">Marktbestände werden geladen …</p>;
+    return <><h3>{product.name}</h3><p>Gesamtbestand: {data.totalStock} Stück</p>
+        {(data.availableInMarkets || []).map(m => <div key={m.marketId} className="market-row">
+            <div><h4>{m.marketName}</h4><small>{m.location}</small></div>
+            <div className="market-actions"><strong>{m.available ? m.stock + ' Stück verfügbar' : 'Nicht verfügbar'}</strong>
+                {m.available && <button className="plain" onClick={() => setReservation(m.marketName)}>Reservierung testen</button>}</div>
+        </div>)}{reservation && <p role="status">Demo-Reservierung für {reservation} ausgewählt.</p>}</>;
 }
 
-export default MainPage;
+function Details({ product, add }) {
+    const details = getProductDetails(product);
+    return <><div className="detail-grid"><div className="detail-photo"><ProductPhoto product={product} /></div>
+        <div><p>{details?.description || product.name}</p><p className="price">{price.format(product.price)}</p>
+            <button className="btn primary" onClick={() => add(product)}><Icon name="bag-shopping" />In den Warenkorb</button>
+        </div></div>
+        {details && <><h3>Produktfeatures</h3><ul>{details.features.map(f => <li key={f}>{f}</li>)}</ul>
+            <h3>Technische Daten</h3><dl className="specs">{Object.entries(details.specifications).map(([k, v]) =>
+                <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+            <p>{details.rating}</p><p>{details.warranty}</p><p>{details.delivery}</p></>}
+    </>;
+}
+
+export default function MainPage() {
+    const [params, setParams] = useSearchParams();
+    const [products, setProducts] = useState([]);
+    const [state, setState] = useState('loading');
+    const [request, setRequest] = useState(0);
+    const [modal, setModal] = useState(null);
+    const { addToCart } = useCart();
+    const selected = params.get('kategorie') || '';
+    const query = (params.get('q') || '').trim();
+    const sort = params.get('sort') || '';
+    function filter(key, value) {
+        const next = new URLSearchParams(params);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        setParams(next);
+    }
+    useEffect(() => {
+        let active = true;
+        setState('loading');
+        productsApi.getAllProductsWithStock().then(data => {
+            if (active) { setProducts(data); setState('ready'); }
+        }).catch(() => { if (active) setState('error'); });
+        return () => { active = false; };
+    }, [request]);
+    async function add(product) {
+        try {
+            const stock = await StockService.getStockByProductId(product.productId);
+            addToCart({ ...product, stockQuantity: stock.stock ?? product.stockQuantity });
+        } catch {
+            addToCart(product);
+        }
+    }
+    const visible = products.filter(p => (!selected || categoryOf(p) === selected) &&
+        (p.name || '').toLocaleLowerCase('de').includes(query.toLocaleLowerCase('de')));
+    if (sort === 'asc') visible.sort((a, b) => a.price - b.price);
+    if (sort === 'desc') visible.sort((a, b) => b.price - a.price);
+    return <div className="wrap page">
+        <p className="crumb"><Link to="/">Startseite</Link> / Sortiment</p>
+        <h1>{query ? 'Suche nach „' + query + '“' : categories.find(c => c.slug === selected)?.name || 'Alle Produkte'}</h1>
+        <div className="filters" aria-label="Kategorien">{[{ slug: '', name: 'Alle' }, ...categories].map(c =>
+            <button key={c.slug} aria-pressed={selected === c.slug} onClick={() => filter('kategorie', c.slug)}>{c.name}</button>)}</div>
+        {state === 'loading' && <p className="notice" role="status">Produkte werden geladen …</p>}
+        {state === 'error' && <div className="notice" role="alert"><p>Die Produkte konnten nicht geladen werden.</p>
+            <button className="btn secondary" onClick={() => setRequest(request + 1)}>Erneut versuchen</button></div>}
+        {state === 'ready' && <><div className="catalog-tools"><b>{visible.length} Artikel</b>
+            <label>Sortieren <select value={sort} onChange={e => filter('sort', e.target.value)}>
+                <option value="">Standard</option><option value="asc">Preis aufsteigend</option><option value="desc">Preis absteigend</option>
+            </select></label></div>
+            {visible.length === 0 && <div className="notice"><p>{products.length ? 'Für diese Auswahl gibt es keine Treffer.' : 'Zurzeit sind keine Produkte verfügbar.'}</p>
+                {products.length > 0 && <Link className="btn secondary" to="/produkte">Alle Produkte ansehen</Link>}</div>}
+            <div className="product-grid">{visible.map(p => <article className="product" key={p.productId}>
+                <button className="product-photo" aria-label={'Details anzeigen für ' + p.name} onClick={() => setModal({ product: p, view: 'details' })}><ProductPhoto product={p} /></button>
+                <div className="product-info"><h2><button onClick={() => setModal({ product: p, view: 'details' })}>{p.name}</button></h2>
+                    <strong className="price">{price.format(p.price)}</strong>
+                    <button className="market-link" onClick={() => setModal({ product: p, view: 'markets' })}><Icon name="location-dot" />Verfügbarkeit in Märkten</button>
+                    <button className="btn primary" onClick={() => add(p)}><Icon name="bag-shopping" />In den Warenkorb</button>
+                </div></article>)}</div>
+            <button className="refresh" onClick={() => setRequest(request + 1)}><Icon name="rotate-right" /> Produkte neu laden</button>
+        </>}
+        {modal && <ShopDialog title={modal.view === 'details' ? modal.product.name : 'Verfügbarkeit in Märkten'} wide={modal.view === 'details'} onClose={() => setModal(null)}>
+            {modal.view === 'details' ? <Details product={modal.product} add={add} /> : <Availability product={modal.product} />}
+        </ShopDialog>}
+    </div>;
+}
